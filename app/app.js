@@ -58,7 +58,7 @@ function buildRow(i) {
 }
 
 function fillRow(li, i) {
-  li.className = `row ${i.severity}`;
+  li.className = `row ${i.severity}${acked.has(i.id) ? ' is-acked' : ''}${li.classList.contains('new') ? ' new' : ''}`;
   li.querySelector('.id').textContent = i.id;
   li.querySelector('.sev').textContent = i.severity;
   li.querySelector('.what').textContent = `${i.service} · ${i.region} · ${i.summary}`;
@@ -76,7 +76,7 @@ function fillAction(li, id) {
   const ackedAt = acked.get(id);
   if (ackedAt) {
     if (!slot.querySelector('[data-testid="acked"]')) {
-      slot.replaceChildren(el('span', { 'data-testid': 'acked', class: 'acked', title: `acked ${ackedAt}` }, `✓ Acked ${localTime(ackedAt)}`));
+      slot.replaceChildren(el('span', { 'data-testid': 'acked', class: 'acked', title: `acked ${localTime(ackedAt)} (${ackedAt} UTC)` }, '✓ Acked'));
     }
     return;
   }
@@ -95,6 +95,7 @@ async function onAck(li, id, btn) {
     const reply = await ack(id); // api.js keeps and logs the receipt
     acked.set(id, reply.ackedAt || new Date().toISOString());
     saveAcked();
+    li.classList.add('is-acked');
     fillAction(li, id);
   } catch (err) {
     btn.disabled = false;
