@@ -1,0 +1,9 @@
+{
+  // Static board on Cloudflare Workers assets: dist/ is app/ stamped with the build sha (build.sh),
+  // plus the recordings copied in by deploy.sh.
+  "name": "sched-prod-board",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": { "directory": "./dist" }
+}
