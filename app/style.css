@@ -2,10 +2,31 @@ body { margin: 0; font: 15px/1.4 system-ui, sans-serif; color: #1d1d1f; backgrou
 header, main, footer { padding: 12px 24px; }
 h1 { margin: 0; font-size: 22px; }
 .sub { margin: 2px 0 0; color: #666; }
-.list { list-style: none; margin: 0; padding: 0; max-width: 960px; }
-.row { display: grid; grid-template-columns: 90px 50px 1fr 200px auto; gap: 12px; align-items: center; min-height: 44px; padding: 0 12px; border-bottom: 1px solid #e5e5e5; background: #fff; }
+.list { list-style: none; margin: 0; padding: 0; max-width: 1040px; }
+.row { display: grid; grid-template-columns: 90px 50px 1fr 150px 120px; gap: 12px; align-items: center; min-height: 44px; padding: 0 12px; border-bottom: 1px solid #e5e5e5; background: #fff; }
 .row .id { font-family: ui-monospace, monospace; }
 .row.sev1 .sev { color: #b00020; font-weight: 600; }
 .row.sev2 .sev { color: #a15c00; }
 .row time { color: #555; font-variant-numeric: tabular-nums; }
+.row .action { justify-self: end; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.row button { font: inherit; padding: 4px 14px; border: 1px solid #1d1d1f; border-radius: 6px; background: #fff; cursor: pointer; }
+.row button:hover:not(:disabled) { background: #1d1d1f; color: #fff; }
+.row button:focus-visible { outline: 2px solid #0a62d0; outline-offset: 2px; }
+.row button:disabled { opacity: .6; cursor: progress; }
+.acked { color: #1a7f37; font-weight: 600; white-space: nowrap; }
+.ack-error { color: #b00020; font-size: 12px; }
+.row.new { animation: arrive 2.4s ease-out; }
+@keyframes arrive { from { background: #fff4c2; } to { background: #fff; } }
+@media (prefers-reduced-motion: reduce) { .row.new { animation: none; box-shadow: inset 4px 0 #e0b400; } }
+.loader { display: flex; align-items: center; gap: 10px; color: #555; }
+.spinner { width: 14px; height: 14px; border: 2px solid #ccc; border-top-color: #555; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+.error { color: #b00020; }
+.empty { color: #555; }
 footer { color: #777; font-size: 13px; }
+footer code { font-family: ui-monospace, monospace; }
+@media (max-width: 720px) {
+  .row { grid-template-columns: 80px 1fr auto; grid-template-areas: "id sev action" "what what what" "time time time"; padding: 8px 12px; }
+  .row .id { grid-area: id; } .row .sev { grid-area: sev; } .row .what { grid-area: what; } .row time { grid-area: time; } .row .action { grid-area: action; }
+}

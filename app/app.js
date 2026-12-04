@@ -1,19 +1,149 @@
-import { fetchIncidents } from './api.js';
+import { fetchIncidents, ack } from './api.js';
+import { SESSION } from './config.js';
+import { localTime, zoneName } from './times.js';
 
-const list = document.querySelector('[data-testid="incident-list"]');
+// SCHED-4511..4514 (plan R1–R5). Rows are keyed by incident id and kept between refreshes, so a refresh
+// never wipes an acked mark, an Ack in flight, or the row under the pointer.
 
-function render(incidents) {
-  list.innerHTML = incidents
-    .map(
-      (i) => `<li data-testid="incident-row" data-id="${i.id}" class="row ${i.severity}">
-        <span class="id">${i.id}</span>
-        <span class="sev">${i.severity}</span>
-        <span class="what">${i.service} · ${i.region} · ${i.summary}</span>
-        <time datetime="${i.openedAt}">${i.openedAt}</time>
-      </li>`,
-    )
-    .join('');
+const REFRESH_MS = 2000; // R4
+const board = document.querySelector('[data-testid="board"]');
+const list = board.querySelector('[data-testid="incident-list"]');
+const empty = board.querySelector('[data-testid="empty"]');
+const errorBox = document.getElementById('error');
+const status = document.getElementById('status');
+
+const incidents = new Map(); // id -> incident
+const rows = new Map(); // id -> <li>
+const ackKey = `sched-prod-board:acked:${SESSION.slice(-24)}`;
+const acked = new Map(loadAcked()); // id -> ackedAt (this browser's acks; the API has no ack state to read)
+let loaded = false;
+
+function loadAcked() {
+  try {
+    return Object.entries(JSON.parse(localStorage.getItem(ackKey) || '{}'));
+  } catch {
+    return [];
+  }
+}
+function saveAcked() {
+  try {
+    localStorage.setItem(ackKey, JSON.stringify(Object.fromEntries(acked)));
+  } catch {
+    /* private mode: the mark still holds for this page */
+  }
 }
 
-const page = await fetchIncidents();
-render(page.incidents);
+function el(tag, attrs = {}, text) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (text !== undefined) node.textContent = text; // API text never goes in as HTML
+  return node;
+}
+
+function newestFirst(a, b) {
+  return Date.parse(b.openedAt) - Date.parse(a.openedAt) || String(b.id).localeCompare(String(a.id));
+}
+
+function buildRow(i) {
+  const li = el('li', { 'data-testid': 'incident-row', 'data-id': i.id });
+  li.addEventListener('animationend', () => li.classList.remove('new'));
+  li.append(
+    el('span', { class: 'id' }),
+    el('span', { class: 'sev' }),
+    el('span', { class: 'what' }),
+    el('time'),
+    el('span', { class: 'action' }),
+  );
+  return li;
+}
+
+function fillRow(li, i) {
+  li.className = `row ${i.severity}`;
+  li.querySelector('.id').textContent = i.id;
+  li.querySelector('.sev').textContent = i.severity;
+  li.querySelector('.what').textContent = `${i.service} · ${i.region} · ${i.summary}`;
+  const t = li.querySelector('time');
+  if (t.getAttribute('datetime') !== i.openedAt) {
+    t.setAttribute('datetime', i.openedAt); // full UTC value stays in the attribute (R5)
+    t.textContent = localTime(i.openedAt);
+    t.title = `${i.openedAt} (UTC) · shown in ${zoneName(i.openedAt)}`;
+  }
+  fillAction(li, i.id);
+}
+
+function fillAction(li, id) {
+  const slot = li.querySelector('.action');
+  const ackedAt = acked.get(id);
+  if (ackedAt) {
+    if (!slot.querySelector('[data-testid="acked"]')) {
+      slot.replaceChildren(el('span', { 'data-testid': 'acked', class: 'acked', title: `acked ${ackedAt}` }, `✓ Acked ${localTime(ackedAt)}`));
+    }
+    return;
+  }
+  if (!slot.querySelector('[data-testid="ack"]')) {
+    const btn = el('button', { type: 'button', 'data-testid': 'ack', 'aria-label': `Ack ${id}` }, 'Ack');
+    btn.addEventListener('click', () => onAck(li, id, btn));
+    slot.replaceChildren(btn);
+  }
+}
+
+async function onAck(li, id, btn) {
+  btn.disabled = true;
+  btn.textContent = 'Acking…';
+  li.querySelector('.ack-error')?.remove();
+  try {
+    const reply = await ack(id); // api.js keeps and logs the receipt
+    acked.set(id, reply.ackedAt || new Date().toISOString());
+    saveAcked();
+    fillAction(li, id);
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = 'Ack';
+    li.querySelector('.action').append(el('span', { class: 'ack-error', role: 'alert' }, 'Ack failed, try again'));
+    console.error(err);
+  }
+}
+
+function render(fresh) {
+  const sorted = [...incidents.values()].sort(newestFirst);
+  sorted.forEach((i, index) => {
+    let li = rows.get(i.id);
+    if (!li) {
+      li = buildRow(i);
+      rows.set(i.id, li);
+      if (loaded) li.classList.add('new'); // arrivals after the first load flash once
+    }
+    fillRow(li, i);
+    if (fresh.has(i.id) && loaded) li.classList.add('new');
+    if (list.children[index] !== li) list.insertBefore(li, list.children[index] || null);
+  });
+  empty.hidden = sorted.length > 0;
+  list.hidden = sorted.length === 0;
+}
+
+async function refresh() {
+  try {
+    const page = await fetchIncidents();
+    const fresh = new Set();
+    for (const i of page.incidents || []) {
+      if (!incidents.has(i.id)) fresh.add(i.id);
+      incidents.set(i.id, i);
+    }
+    render(fresh);
+    if (!loaded) {
+      board.querySelector('[data-testid="loader"]')?.remove(); // R3: gone once incidents load
+      loaded = true;
+    }
+    errorBox.hidden = true;
+    status.textContent = `live · updated ${new Date(page.updatedAt || Date.now()).toLocaleTimeString()}`;
+  } catch (err) {
+    errorBox.textContent = `Can't reach the incident API, retrying every ${REFRESH_MS / 1000} s. ${loaded ? 'The list below may be out of date.' : ''}`;
+    errorBox.hidden = false;
+    status.textContent = 'not updating';
+    console.error(err);
+  } finally {
+    setTimeout(refresh, REFRESH_MS); // R4: one request at a time, 2 s apart, while the page is open
+  }
+}
+
+refresh();
