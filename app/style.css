@@ -31,3 +31,12 @@ footer code { font-family: ui-monospace, monospace; }
   .row { grid-template-columns: 80px 1fr auto; grid-template-areas: "id sev action" "what what what" "time time time"; padding: 8px 12px; }
   .row .id { grid-area: id; } .row .sev { grid-area: sev; } .row .what { grid-area: what; } .row time { grid-area: time; } .row .action { grid-area: action; }
 }
+.confirm { border: 1px solid #ccc; border-radius: 10px; padding: 20px 24px; max-width: 460px; box-shadow: 0 10px 30px rgba(0,0,0,.2); }
+.confirm::backdrop { background: rgba(0,0,0,.25); }
+.confirm h2 { margin: 0 0 6px; font-size: 20px; }
+.confirm .confirm-id { font-family: ui-monospace, monospace; }
+.confirm-what { margin: 0 0 16px; color: #444; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.confirm button { font: inherit; padding: 6px 16px; border: 1px solid #1d1d1f; border-radius: 6px; background: #fff; cursor: pointer; }
+.confirm button.primary { background: #1d1d1f; color: #fff; }
+.confirm button:focus-visible { outline: 2px solid #0a62d0; outline-offset: 2px; }

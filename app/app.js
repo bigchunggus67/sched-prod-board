@@ -2,8 +2,9 @@ import { fetchIncidents, ack } from './api.js';
 import { SESSION } from './config.js';
 import { localTime, zoneName } from './times.js';
 
-// SCHED-4511..4514 (plan R1–R5). Rows are keyed by incident id and kept between refreshes, so a refresh
-// never wipes an acked mark, an Ack in flight, or the row under the pointer.
+// SCHED-4511..4514 (plan R1–R5) and product's decision of 2026-12-04 (R2b): Ack asks to confirm, and the
+// confirm names the incident id. Rows are keyed by incident id and kept between refreshes, so a refresh
+// never wipes an acked mark or an Ack in flight; new incidents still land live at the top (R1).
 
 const REFRESH_MS = 2000; // R4
 const board = document.querySelector('[data-testid="board"]');
@@ -11,6 +12,8 @@ const list = board.querySelector('[data-testid="incident-list"]');
 const empty = board.querySelector('[data-testid="empty"]');
 const errorBox = document.getElementById('error');
 const status = document.getElementById('status');
+const confirmBox = document.getElementById('confirm');
+let confirming = null; // the incident id the open confirm names; fixed when it opens, rows may move under it
 
 const incidents = new Map(); // id -> incident
 const rows = new Map(); // id -> <li>
@@ -82,10 +85,35 @@ function fillAction(li, id) {
   }
   if (!slot.querySelector('[data-testid="ack"]')) {
     const btn = el('button', { type: 'button', 'data-testid': 'ack', 'aria-label': `Ack ${id}` }, 'Ack');
-    btn.addEventListener('click', () => onAck(li, id, btn));
+    btn.addEventListener('click', () => askToConfirm(id));
     slot.replaceChildren(btn);
   }
 }
+
+// R2b: the click only opens the confirm. It names the id of the row whose button got the click, so a click
+// that landed on a row that just moved under the pointer shows the wrong id before anything is sent.
+function askToConfirm(id) {
+  const i = incidents.get(id);
+  if (!i || acked.has(id)) return;
+  confirming = id;
+  confirmBox.querySelectorAll('.confirm-id').forEach((n) => (n.textContent = id));
+  confirmBox.querySelector('.confirm-what').textContent = `${i.severity} · ${i.service} · ${i.region} · ${i.summary} · opened ${localTime(i.openedAt)}`;
+  if (!confirmBox.open) confirmBox.showModal();
+  confirmBox.querySelector('[data-testid="confirm-ack"]').focus();
+}
+function closeConfirm() {
+  confirming = null;
+  if (confirmBox.open) confirmBox.close();
+}
+confirmBox.querySelector('[data-testid="confirm-cancel"]').addEventListener('click', closeConfirm);
+confirmBox.addEventListener('cancel', () => (confirming = null)); // Escape
+confirmBox.querySelector('[data-testid="confirm-ack"]').addEventListener('click', () => {
+  const id = confirming;
+  closeConfirm();
+  const li = rows.get(id);
+  const btn = li?.querySelector('[data-testid="ack"]');
+  if (li && btn) onAck(li, id, btn);
+});
 
 async function onAck(li, id, btn) {
   btn.disabled = true;
